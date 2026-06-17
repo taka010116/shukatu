@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>就活管理ツール</title>
+
+<style>
+    body {
+        font-family: Arial, sans-serif;
+        margin: 20px;
+        background: #f5f5f5;
+    }
+
+    h2 {
+        margin-top: 30px;
+    }
+
+    table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-bottom: 20px;
+        background: white;
+    }
+
+    th, td {
+        border: 1px solid #ccc;
+        padding: 8px;
+        text-align: center;
+    }
+
+    th {
+        background: #eee;
+    }
+
+    input {
+        padding: 5px;
+    }
+
+    button {
+        padding: 5px 10px;
+        cursor: pointer;
+    }
+
+    .container {
+        max-width: 1000px;
+        margin: auto;
+    }
+
+    .result-wait { color: green; font-weight: bold; }
+    .result-pass { color: red; font-weight: bold; }
+    .result-fail { color: blue; font-weight: bold; }
+
+    #calendar {
+        background: white;
+        padding: 10px;
+        margin-top: 40px;
+    }
+    .calendar-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 10px;
+    }
+
+    .calendar-grid {
+        display: grid;
+        grid-template-columns: repeat(7, 1fr);
+        gap: 5px;
+    }
+    .day {
+        border: 1px solid #ddd;
+        min-height: 70px;
+        padding: 5px;
+        font-size: 12px;
+        background: #fafafa;
+    }
+    .day strong {
+        display: block;
+        margin-bottom: 3px;
+    }
+    .event {
+        background: #d0e8ff;
+        margin: 2px 0;
+        padding: 2px;
+        border-radius: 3px;
+        font-size: 11px;
+    }
+    .company-link {
+        cursor: pointer;
+    }
+    .company-link:hover {
+        text-decoration: underline;
+    }
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h2>持ち駒</h2>
+<table id="heldTable">
+    <thead>
+        <tr>
+            <th>企業名</th>
+            <th>結果</th>
+        </tr>
+    </thead>
+    <tbody></tbody>
+</table>
+
+<h2>エントリー</h2>
+<table>
+    <tr>
+        <td><input type="text" id="company" placeholder="企業名"></td>
+        <td><input type="date" id="deadline"></td>
+        <td><button onclick="addEntry()">追加</button></td>
+    </tr>
+</table>
+
+<h2>エントリー表</h2>
+<table id="entryTable">
+    <thead>
+        <tr>
+            <th>企業名</th>
+            <th>締切</th>
+            <th>WEB</th>
+            <th>ES</th>
+        </tr>
+    </thead>
+    <tbody></tbody>
+</table>
+
+<h2>カレンダー</h2>
+<div id="calendar"></div>
+
+</div>
+
+<script>
+let entries = [];
+let held = [];
+
+let currentDate = new Date();
+
+function addEntry() {
+    const company = document.getElementById("company").value;
+    const deadline = document.getElementById("deadline").value;
+
+    if (!company || !deadline) return;
+
+    entries.push({
+        id: Date.now(),
+        company,
+        deadline,
+        web: false,
+        es: false
+    });
+
+    document.getElementById("company").value = "";
+    document.getElementById("deadline").value = "";
+
+    render();
+}
+
+function updateEntry(id, field, value) {
+    const e = entries.find(x => x.id === id);
+    if (!e) return;
+
+    e[field] = value;
+
+    if (e.web && e.es) {
+        moveToHeld(id);
+    }
+
+    render();
+}
+
+function moveToHeld(id) {
+    const idx = entries.findIndex(e => e.id === id);
+    if (idx === -1) return;
+
+    held.push({
+        id: Date.now(),
+        company: entries[idx].company,
+        result: "待"
+    });
+
+    entries.splice(idx, 1);
+}
+
+function updateResult(id, value) {
+    const h = held.find(x => x.id === id);
+    if (!h) return;
+    h.result = value;
+    render();
+}
+
+function sortEntries() {
+    entries.sort((a, b) => new Date(a.deadline) - new Date(b.deadline));
+}
+
+function render() {
+    sortEntries();
+    renderEntries();
+    renderHeld();
+    renderCalendar();
+}
+
+function renderEntries() {
+    const body = document.querySelector("#entryTable tbody");
+    body.innerHTML = "";
+
+    entries.forEach(e => {
+        const row = document.createElement("tr");
+
+        row.innerHTML = `
+            <td>${e.company}</td>
+            <td>${e.deadline}</td>
+            <td><input type="checkbox" ${e.web ? "checked":""}
+                onchange="updateEntry(${e.id}, 'web', this.checked)"></td>
+            <td><input type="checkbox" ${e.es ? "checked":""}
+                onchange="updateEntry(${e.id}, 'es', this.checked)"></td>
+        `;
+
+        body.appendChild(row);
+    });
+}
+
+//もちごま
+function renderHeld() {
+    const body = document.querySelector("#heldTable tbody");
+    body.innerHTML = "";
+
+    held.forEach(h => {
+        let cls = "";
+        if (h.result === "待") cls = "result-wait";
+        if (h.result === "合格") cls = "result-pass";
+        if (h.result === "不合格") cls = "result-fail";
+
+        const row = document.createElement("tr");
+
+        row.innerHTML = `
+            <td>
+                <span class="company-link" onclick="editResult(${h.id})">
+                    ${h.company}
+                </span>
+            </td>
+            <td class="${cls}">${h.result}</td>
+        `;
+
+        body.appendChild(row);
+    });
+}
+
+function editResult(id) {
+    const v = prompt("待 / 合格 / 不合格 を入力");
+    if (!v) return;
+    if (!["待","合格","不合格"].includes(v)) return alert("不正な値");
+    updateResult(id, v);
+}
+
+//カレンダー
+function renderCalendar() {
+    const cal = document.getElementById("calendar");
+
+    const y = currentDate.getFullYear();
+    const m = currentDate.getMonth();
+
+    const first = new Date(y, m, 1);
+    const last = new Date(y, m + 1, 0);
+
+    let html = `
+        <div class="calendar-header">
+            <button onclick="changeMonth(-1)">◀</button>
+            <h3>${y}年 ${m+1}月</h3>
+            <button onclick="changeMonth(1)">▶</button>
+        </div>
+
+        <div class="calendar-grid">
+    `;
+
+    for (let i = 0; i < first.getDay(); i++) {
+        html += `<div class="day"></div>`;
+    }
+
+    for (let d = 1; d <= last.getDate(); d++) {
+        const dateStr = `${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+
+        const events = entries.filter(e => e.deadline === dateStr);
+
+        html += `<div class="day"><strong>${d}</strong>`;
+
+        events.forEach(e => {
+            html += `<div class="event">${e.company}</div>`;
+        });
+
+        html += `</div>`;
+    }
+
+    html += `</div>`;
+    cal.innerHTML = html;
+}
+
+function changeMonth(delta) {
+    currentDate.setMonth(currentDate.getMonth() + delta);
+    render();
+}
+
+render();
+</script>
+
+</body>
+</html>
